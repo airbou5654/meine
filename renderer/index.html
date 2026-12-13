@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; media-src 'self' blob: data:; connect-src 'self'" />
+  <title>Dub Reggae Console</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- TOP BAR -->
+    <header id="top-bar">
+      <div class="brand">
+        <span class="brand-mark">DUB</span>
+        <span class="brand-sub">REGGAE CONSOLE</span>
+      </div>
+
+      <div class="top-control">
+        <label for="bpm">BPM</label>
+        <input id="bpm" type="range" min="68" max="84" value="74" step="1" />
+        <span id="bpm-val" class="value-readout">74</span>
+      </div>
+
+      <div class="top-control">
+        <label for="master-vol">MASTER</label>
+        <input id="master-vol" type="range" min="0" max="100" value="80" step="1" />
+        <span id="master-vol-val" class="value-readout">80</span>
+      </div>
+
+      <div class="top-control meter-wrap">
+        <label>LIMIT</label>
+        <div class="meter" id="master-meter" aria-hidden="true">
+          <div class="meter-fill" id="master-meter-fill"></div>
+        </div>
+        <button id="limiter-btn" class="toggle-btn active" type="button" title="Master limiter">LIM</button>
+      </div>
+
+      <div class="top-actions">
+        <button id="preset-save" class="action-btn" type="button">SAVE</button>
+        <button id="preset-load" class="action-btn" type="button">LOAD</button>
+        <select id="preset-select" class="preset-select" aria-label="Preset"></select>
+        <button id="midi-toggle" class="toggle-btn" type="button" title="MIDI Out">MIDI</button>
+        <button id="fullscreen-btn" class="toggle-btn" type="button" title="Fullscreen">FULL</button>
+        <button id="transport-btn" class="action-btn primary" type="button">START</button>
+      </div>
+    </header>
+
+    <!-- SCENE LAUNCHER -->
+    <section id="scenes" aria-label="Scene launcher">
+      <button class="scene-btn" data-scene="intro" type="button">INTRO</button>
+      <button class="scene-btn" data-scene="riddim" type="button">RIDDIM IN</button>
+      <button class="scene-btn" data-scene="verse" type="button">VERSE</button>
+      <button class="scene-btn" data-scene="dubout" type="button">DUB OUT</button>
+      <button class="scene-btn" data-scene="siren" type="button">SIREN BREAK</button>
+      <button class="scene-btn" data-scene="drop" type="button">BASS DROP</button>
+    </section>
+
+    <!-- CHANNEL STRIPS -->
+    <section id="channels" aria-label="Channel strips">
+      <!-- strips injected by app.js -->
+    </section>
+
+    <!-- DUB BUS -->
+    <section id="dub-bus" aria-label="Dub bus macros">
+      <h2 class="section-label">DUB BUS</h2>
+      <div id="macros" class="macro-row">
+        <!-- macros injected by app.js -->
+      </div>
+      <div id="midi-map" class="midi-map" hidden>
+        <span class="midi-label">MIDI CC map (ch 1):</span>
+        <span id="midi-map-text"></span>
+      </div>
+    </section>
+
+    <div id="toast" role="status" aria-live="polite"></div>
+    <div id="drop-overlay" hidden>
+      <p>Drop WAV / MP3 onto a track</p>
+    </div>
+  </div>
+
+  <script src="audio-engine.js"></script>
+  <script src="midi.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
