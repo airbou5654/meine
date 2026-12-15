@@ -1,41 +1,27 @@
 /**
- * Optional Web MIDI output — CC map on channel 1 for Ableton Live.
+ * Optional Web MIDI output — CC map on channel 1.
  */
 (function (global) {
   'use strict';
 
-  // Stable CC map shown in UI
   const CC_MAP = {
-    'drums.vol': 20,
-    'drums.sendA': 21,
-    'drums.sendB': 22,
-    'drums.sendC': 23,
-    'bass.vol': 24,
-    'bass.sendA': 25,
-    'bass.sendB': 26,
-    'bass.sendC': 27,
-    'skank.vol': 28,
-    'skank.sendA': 29,
-    'skank.sendB': 30,
-    'skank.sendC': 31,
-    'keys.vol': 32,
-    'keys.sendA': 33,
-    'keys.sendB': 34,
-    'keys.sendC': 35,
-    'vox.vol': 36,
-    'vox.sendA': 37,
-    'vox.sendB': 38,
-    'vox.sendC': 39,
-    'macro.delayTime': 40,
-    'macro.feedback': 41,
-    'macro.filterFreq': 42,
-    'macro.reverbSend': 43,
-    'macro.selfFeedback': 44,
-    'macro.bassKill': 45,
-    'macro.sirenPitch': 46,
+    'group.A.level': 20,
+    'group.B.level': 21,
+    'group.C.level': 22,
+    'group.D.level': 23,
+    'macro.feedback': 40,
+    'macro.filterFreq': 41,
+    'macro.reverbSend': 42,
+    'macro.selfFeedback': 43,
+    'macro.delayTime': 44,
     'macro.killAllSends': 47,
+    'macro.punch': 48,
     'master': 7,
-    'bpm': 16
+    'bpm': 16,
+    'swing': 17,
+    'fader': 18,
+    'knobX': 19,
+    'knobY': 15
   };
 
   class MidiOut {
@@ -43,7 +29,7 @@
       this.enabled = false;
       this.output = null;
       this.access = null;
-      this.channel = 0; // channel 1
+      this.channel = 0;
     }
 
     mapText() {
@@ -78,7 +64,6 @@
       const cc = CC_MAP[key];
       if (cc == null) return;
       const v = Math.max(0, Math.min(127, Math.round(value01 * 127)));
-      // status 0xB0 | channel
       this.output.send([0xb0 | this.channel, cc, v]);
     }
   }

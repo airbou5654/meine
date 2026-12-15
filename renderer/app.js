@@ -1,48 +1,44 @@
 /**
- * Dub Reggae Console — UI controller (touch + keyboard)
+ * Dub Reggae Console — EP-40-inspired UI controller
  */
 (function () {
   'use strict';
 
-  const TRACK_META = [
-    { id: 'drums', label: 'DRUMS' },
-    { id: 'bass', label: 'BASS' },
-    { id: 'skank', label: 'SKANK' },
-    { id: 'keys', label: 'KEYS' },
-    { id: 'vox', label: 'VOX/SIREN' }
-  ];
-
-  const MACROS = [
-    { id: 'delayTime', label: 'DELAY TIME' },
+  const FADER_ASSIGNS = [
+    { id: 'group', label: 'GROUP LVL' },
+    { id: 'master', label: 'MASTER' },
+    { id: 'echo', label: 'ECHO SEND' },
+    { id: 'filter', label: 'FILTER' },
     { id: 'feedback', label: 'FEEDBACK' },
-    { id: 'filterFreq', label: 'FILTER FREQ' },
-    { id: 'reverbSend', label: 'REVERB SEND' },
-    { id: 'selfFeedback', label: 'SELF-FEEDBACK' },
-    { id: 'bassKill', label: 'BASS KILL' },
-    { id: 'sirenPitch', label: 'SIREN PITCH' },
-    { id: 'killAllSends', label: 'KILL ALL SENDS', danger: true }
-  ];
-
-  const SENDS = [
-    { bus: 'A', label: 'SEND A ECHO', key: 'sendA' },
-    { bus: 'B', label: 'SEND B REV', key: 'sendB' },
-    { bus: 'C', label: 'SEND C DUB', key: 'sendC' }
+    { id: 'reverb', label: 'REVERB' }
   ];
 
   const engine = new DubAudioEngine();
   const midi = new DubMidiOut();
 
-  const state = {
+  const ui = {
+    mode: 'main', // main | sound | tempo
+    group: 'A',
+    selectedPad: 0,
+    shift: false,
+    faderAssign: 0,
     presets: {},
     activePreset: 'Default',
-    sampleLabels: {},
     ready: false
   };
 
-  const els = {};
+  const activePointers = new Map();
 
   function $(id) {
     return document.getElementById(id);
+  }
+
+  function clamp01(v) {
+    return Math.max(0, Math.min(1, v));
+  }
+
+  function pct(v) {
+    return Math.round(clamp01(v) * 100);
   }
 
   function toast(msg) {
@@ -53,17 +49,15 @@
     toast._timer = setTimeout(() => t.classList.remove('show'), 2200);
   }
 
-  function pct(v) {
-    return Math.round(clamp01(v) * 100);
+  function currentGroup() {
+    return engine.state.groups[ui.group];
   }
 
-  function clamp01(v) {
-    return Math.max(0, Math.min(1, v));
+  function currentPad() {
+    return currentGroup().pads[ui.selectedPad];
   }
 
-  // —— Multi-touch pointer tracking (independent pointers per control) ——
-  const activePointers = new Map();
-
+  // —— Pointer helpers ——
   function bindVerticalFader(el, getValue, setValue) {
     const fill = el.querySelector('.v-fader-fill');
     const thumb = el.querySelector('.v-fader-thumb');
@@ -79,331 +73,352 @@
       return clamp01(1 - (clientY - rect.top) / rect.height);
     }
 
-    function onDown(e) {
+    el.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       el.setPointerCapture(e.pointerId);
-      activePointers.set(e.pointerId, { kind: 'fader', el, setValue, paint });
+      activePointers.set(e.pointerId, { el });
       const v = valueFromY(e.clientY);
       setValue(v);
       paint(v);
-    }
-
-    function onMove(e) {
-      const rec = activePointers.get(e.pointerId);
-      if (!rec || rec.el !== el) return;
-      e.preventDefault();
-      const v = valueFromY(e.clientY);
-      setValue(v);
-      paint(v);
-    }
-
-    function onUp(e) {
-      activePointers.delete(e.pointerId);
-    }
-
-    el.addEventListener('pointerdown', onDown);
-    el.addEventListener('pointermove', onMove);
-    el.addEventListener('pointerup', onUp);
-    el.addEventListener('pointercancel', onUp);
-
-    el._paint = paint;
-    paint(getValue());
-  }
-
-  function bindHorizontalKnob(el, getValue, setValue) {
-    const fill = el.querySelector('.h-knob-fill');
-    const thumb = el.querySelector('.h-knob-thumb');
-
-    function paint(v) {
-      const p = clamp01(v) * 100;
-      fill.style.width = p + '%';
-      thumb.style.left = p + '%';
-    }
-
-    function valueFromX(clientX) {
-      const rect = el.getBoundingClientRect();
-      return clamp01((clientX - rect.left) / rect.width);
-    }
-
-    function onDown(e) {
-      e.preventDefault();
-      el.setPointerCapture(e.pointerId);
-      activePointers.set(e.pointerId, { kind: 'hknob', el });
-      const v = valueFromX(e.clientX);
-      setValue(v);
-      paint(v);
-    }
-
-    function onMove(e) {
+    });
+    el.addEventListener('pointermove', (e) => {
       if (!activePointers.has(e.pointerId)) return;
       e.preventDefault();
-      const v = valueFromX(e.clientX);
+      const v = valueFromY(e.clientY);
       setValue(v);
       paint(v);
-    }
-
-    function onUp(e) {
-      activePointers.delete(e.pointerId);
-    }
-
-    el.addEventListener('pointerdown', onDown);
-    el.addEventListener('pointermove', onMove);
-    el.addEventListener('pointerup', onUp);
-    el.addEventListener('pointercancel', onUp);
+    });
+    const up = (e) => activePointers.delete(e.pointerId);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
     el._paint = paint;
     paint(getValue());
   }
 
   function bindMacroKnob(el, getValue, setValue) {
     const pointer = el.querySelector('.pointer');
-    let startY = 0;
-    let startV = 0;
-
-    function paint(v) {
-      const angle = -135 + clamp01(v) * 270;
-      pointer.style.transform = `rotate(${angle}deg)`;
-    }
-
-    function onDown(e) {
+    el.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       el.setPointerCapture(e.pointerId);
-      startY = e.clientY;
-      startV = getValue();
-      activePointers.set(e.pointerId, { kind: 'macro', el, startY, startV });
-    }
-
-    function onMove(e) {
+      activePointers.set(e.pointerId, {
+        el,
+        startY: e.clientY,
+        startV: getValue()
+      });
+    });
+    el.addEventListener('pointermove', (e) => {
       const rec = activePointers.get(e.pointerId);
       if (!rec || rec.el !== el) return;
       e.preventDefault();
-      const dy = rec.startY - e.clientY;
-      const v = clamp01(rec.startV + dy / 140);
+      const v = clamp01(rec.startV + (rec.startY - e.clientY) / 140);
       setValue(v);
-      paint(v);
-    }
-
-    function onUp(e) {
-      activePointers.delete(e.pointerId);
-    }
-
-    el.addEventListener('pointerdown', onDown);
-    el.addEventListener('pointermove', onMove);
-    el.addEventListener('pointerup', onUp);
-    el.addEventListener('pointercancel', onUp);
-    el._paint = paint;
-    paint(getValue());
-  }
-
-  function buildChannels() {
-    const root = $('channels');
-    root.innerHTML = '';
-
-    for (const meta of TRACK_META) {
-      const st = engine.trackState[meta.id];
-      const ch = document.createElement('article');
-      ch.className = 'channel';
-      ch.dataset.track = meta.id;
-      ch.innerHTML = `
-        <div class="channel-header">
-          <span class="channel-name">${meta.label}</span>
-          <span class="channel-sample" data-sample="${meta.id}">synth</span>
-        </div>
-        <div class="channel-body">
-          <div class="fader-col">
-            <div class="v-fader" data-fader="${meta.id}">
-              <div class="v-fader-fill"></div>
-              <div class="v-fader-thumb"></div>
-            </div>
-            <div class="fader-val" data-fader-val="${meta.id}">${pct(st.vol)}</div>
-            <div class="btn-row">
-              <button class="track-btn mute ${st.mute ? 'active' : ''}" data-mute="${meta.id}" type="button">M</button>
-              <button class="track-btn solo ${st.solo ? 'active' : ''}" data-solo="${meta.id}" type="button">S</button>
-            </div>
-          </div>
-          <div class="sends"></div>
-        </div>
-        ${meta.id === 'vox' ? '<button class="siren-btn" id="siren-trig" type="button">SIREN</button>' : ''}
-      `;
-
-      const sendsEl = ch.querySelector('.sends');
-      for (const s of SENDS) {
-        const row = document.createElement('div');
-        row.className = 'send-row';
-        row.innerHTML = `
-          <span class="send-label">${s.label}</span>
-          <div class="h-knob" data-send="${meta.id}" data-bus="${s.bus}">
-            <div class="h-knob-fill"></div>
-            <div class="h-knob-thumb"></div>
-          </div>
-          <span class="send-val" data-send-val="${meta.id}-${s.bus}">${pct(st[s.key])}</span>
-        `;
-        sendsEl.appendChild(row);
-      }
-
-      root.appendChild(ch);
-
-      const fader = ch.querySelector(`[data-fader="${meta.id}"]`);
-      bindVerticalFader(
-        fader,
-        () => engine.trackState[meta.id].vol,
-        (v) => {
-          engine.setTrackVol(meta.id, v);
-          ch.querySelector(`[data-fader-val="${meta.id}"]`).textContent = pct(v);
-          midi.sendCC(`${meta.id}.vol`, v);
-          schedulePersist();
-        }
-      );
-
-      for (const s of SENDS) {
-        const knob = ch.querySelector(`[data-send="${meta.id}"][data-bus="${s.bus}"]`);
-        bindHorizontalKnob(
-          knob,
-          () => engine.trackState[meta.id][s.key],
-          (v) => {
-            engine.setSend(meta.id, s.bus, v);
-            ch.querySelector(`[data-send-val="${meta.id}-${s.bus}"]`).textContent = pct(v);
-            midi.sendCC(`${meta.id}.${s.key}`, v);
-            schedulePersist();
-            refreshSendUI(meta.id);
-          }
-        );
-      }
-    }
-  }
-
-  function refreshSendUI(trackId) {
-    // after kill-all, paints may need sync
-    const ch = document.querySelector(`.channel[data-track="${trackId}"]`);
-    if (!ch) return;
-    for (const s of SENDS) {
-      const knob = ch.querySelector(`[data-send="${trackId}"][data-bus="${s.bus}"]`);
-      const val = engine.trackState[trackId][s.key];
-      if (knob && knob._paint) knob._paint(val);
-      const readout = ch.querySelector(`[data-send-val="${trackId}-${s.bus}"]`);
-      if (readout) readout.textContent = pct(val);
-    }
-  }
-
-  function refreshAllSends() {
-    for (const m of TRACK_META) refreshSendUI(m.id);
-  }
-
-  function buildMacros() {
-    const root = $('macros');
-    root.innerHTML = '';
-    for (const m of MACROS) {
-      const wrap = document.createElement('div');
-      wrap.className = 'macro' + (m.danger ? ' danger' : '');
-      wrap.innerHTML = `
-        <div class="macro-label">${m.label}</div>
-        <div class="macro-knob" data-macro="${m.id}"><div class="pointer"></div></div>
-        <div class="macro-val" data-macro-val="${m.id}">${formatMacro(m.id, engine.macros[m.id])}</div>
-      `;
-      root.appendChild(wrap);
-      const knob = wrap.querySelector('.macro-knob');
-      bindMacroKnob(
-        knob,
-        () => engine.macros[m.id],
-        (v) => {
-          if (m.id === 'killAllSends') {
-            const on = v > 0.5;
-            engine.killAllSends(on);
-            engine.macros.killAllSends = on ? 1 : 0;
-            paintMacro('killAllSends');
-            refreshAllSends();
-            midi.sendCC('macro.killAllSends', on ? 1 : 0);
-            toast(on ? 'Kill All Sends — tails ringing' : 'Sends armed');
-          } else {
-            engine.setMacro(m.id, v);
-            wrap.querySelector(`[data-macro-val="${m.id}"]`).textContent = formatMacro(m.id, v);
-            midi.sendCC(`macro.${m.id}`, v);
-          }
-          schedulePersist();
-        }
-      );
-    }
-  }
-
-  function formatMacro(id, v) {
-    if (id === 'killAllSends') return v > 0.5 ? 'ON' : 'OFF';
-    if (id === 'feedback' || id === 'selfFeedback' || id === 'reverbSend') return pct(v) + '%';
-    if (id === 'filterFreq') {
-      const hz = Math.round(300 * Math.pow(8000 / 300, v));
-      return hz + 'Hz';
-    }
-    if (id === 'delayTime') {
-      const beats = (0.5 + v * 1.5).toFixed(2);
-      return beats + 'bt';
-    }
-    return pct(v);
-  }
-
-  function paintMacro(id) {
-    const knob = document.querySelector(`[data-macro="${id}"]`);
-    const val = engine.macros[id];
-    if (knob && knob._paint) knob._paint(val);
-    const readout = document.querySelector(`[data-macro-val="${id}"]`);
-    if (readout) readout.textContent = formatMacro(id, val);
-  }
-
-  function paintAllFromEngine() {
-    $('bpm').value = engine.bpm;
-    $('bpm-val').textContent = String(engine.bpm);
-    const master = engine.nodes ? engine.nodes.masterGain.gain.value : 0.8;
-    $('master-vol').value = Math.round(master * 100);
-    $('master-vol-val').textContent = String(Math.round(master * 100));
-    $('limiter-btn').classList.toggle('active', engine.masterLimiterOn);
-
-    for (const m of TRACK_META) {
-      const ch = document.querySelector(`.channel[data-track="${m.id}"]`);
-      if (!ch) continue;
-      const fader = ch.querySelector(`[data-fader="${m.id}"]`);
-      if (fader && fader._paint) fader._paint(engine.trackState[m.id].vol);
-      ch.querySelector(`[data-fader-val="${m.id}"]`).textContent = pct(engine.trackState[m.id].vol);
-      ch.querySelector(`[data-mute="${m.id}"]`).classList.toggle('active', engine.trackState[m.id].mute);
-      ch.querySelector(`[data-solo="${m.id}"]`).classList.toggle('active', engine.trackState[m.id].solo);
-      refreshSendUI(m.id);
-      const sample = ch.querySelector(`[data-sample="${m.id}"]`);
-      sample.textContent = state.sampleLabels[m.id] || 'synth';
-    }
-    for (const m of MACROS) paintMacro(m.id);
-    updateSceneUI();
-  }
-
-  function updateSceneUI() {
-    document.querySelectorAll('.scene-btn').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.scene === engine.scene);
+      paintKnob(el, v);
     });
+    const up = (e) => activePointers.delete(e.pointerId);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    el._paint = (v) => paintKnob(el, v);
+    paintKnob(el, getValue());
+  }
+
+  function paintKnob(el, v) {
+    const pointer = el.querySelector('.pointer');
+    const angle = -135 + clamp01(v) * 270;
+    pointer.style.transform = `rotate(${angle}deg)`;
+  }
+
+  // —— Build pads / steps ——
+  function buildPads() {
+    const root = $('pads');
+    root.innerHTML = '';
+    for (let i = 0; i < 12; i++) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'pad';
+      btn.dataset.pad = String(i);
+      btn.innerHTML = `
+        <span class="pad-num">${i + 1}</span>
+        <span class="pad-name"></span>
+        <span class="pad-meta"></span>
+      `;
+      root.appendChild(btn);
+
+      btn.addEventListener('pointerdown', async (e) => {
+        e.preventDefault();
+        btn.setPointerCapture(e.pointerId);
+        await ensureAudio();
+        ui.selectedPad = i;
+        refreshPads();
+        updateDisplay();
+        if (ui.mode === 'sound' && ui.shift) {
+          // shift+pad in sound: toggle loop mode
+          const pad = currentPad();
+          engine.setPadMode(ui.group, i, pad.mode === 'loop' ? 'oneshot' : 'loop');
+          refreshPads();
+          toast(pad.mode === 'loop' ? 'Loop mode' : 'One-shot');
+          schedulePersist();
+          return;
+        }
+        engine.triggerPad(ui.group, i, null, true);
+        btn.classList.add('hit');
+        midi.sendCC('knobX', currentPad().amp);
+      });
+      btn.addEventListener('pointerup', () => btn.classList.remove('hit'));
+      btn.addEventListener('pointercancel', () => btn.classList.remove('hit'));
+    }
+  }
+
+  function buildSteps() {
+    const root = $('step-row');
+    root.innerHTML = '';
+    for (let i = 0; i < 16; i++) {
+      const led = document.createElement('div');
+      led.className = 'step-led' + (i % 4 === 0 ? ' beat' : '');
+      led.dataset.step = String(i);
+      root.appendChild(led);
+    }
+  }
+
+  function refreshPads() {
+    const grp = currentGroup();
+    document.querySelectorAll('.pad').forEach((btn) => {
+      const i = Number(btn.dataset.pad);
+      const pad = grp.pads[i];
+      btn.classList.toggle('selected', i === ui.selectedPad);
+      btn.classList.toggle('loop-on', pad.mode === 'loop');
+      btn.querySelector('.pad-name').textContent = pad.label;
+      const meta = pad.customName
+        ? 'SMP'
+        : pad.soundId.toUpperCase();
+      btn.querySelector('.pad-meta').textContent =
+        meta + ' · A' + pct(pad.amp) + ' · P' + pct(pad.pitch);
+    });
+  }
+
+  function refreshGroups() {
+    document.querySelectorAll('.group-btn').forEach((btn) => {
+      const g = btn.dataset.group;
+      btn.classList.toggle('active', g === ui.group);
+      btn.classList.toggle('muted', engine.state.groups[g].muted);
+    });
+  }
+
+  function refreshScenesPatterns() {
+    document.querySelectorAll('[data-scene]').forEach((btn) => {
+      btn.classList.toggle('active', Number(btn.dataset.scene) === engine.state.scene);
+    });
+    const pat = currentGroup().pattern;
+    document.querySelectorAll('[data-pattern]').forEach((btn) => {
+      btn.classList.toggle('active', Number(btn.dataset.pattern) === pat);
+    });
+    document.querySelectorAll('[data-div]').forEach((btn) => {
+      btn.classList.toggle('active', Number(btn.dataset.div) === engine.division);
+    });
+  }
+
+  function refreshModes() {
+    document.querySelectorAll('.mode-btn[data-mode]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.mode === ui.mode);
+    });
+    $('shift-btn').classList.toggle('active', ui.shift);
+  }
+
+  function faderAssign() {
+    return FADER_ASSIGNS[ui.faderAssign];
+  }
+
+  function getFaderValue() {
+    const a = faderAssign().id;
+    if (a === 'group') return currentGroup().level;
+    if (a === 'master') return engine.state.master;
+    if (a === 'echo') return currentGroup().sendA;
+    if (a === 'filter') return engine.state.macros.filterFreq;
+    if (a === 'feedback') return engine.state.macros.feedback;
+    if (a === 'reverb') return engine.state.macros.reverbSend;
+    return 0.5;
+  }
+
+  function setFaderValue(v) {
+    const a = faderAssign().id;
+    if (a === 'group') {
+      engine.setGroupLevel(ui.group, v);
+      midi.sendCC('group.' + ui.group + '.level', v);
+    } else if (a === 'master') {
+      engine.setMaster(v);
+      midi.sendCC('master', v);
+    } else if (a === 'echo') {
+      engine.setSend(ui.group, 'A', v);
+    } else if (a === 'filter') {
+      engine.setMacro('filterFreq', v);
+      midi.sendCC('macro.filterFreq', v);
+      updateKnobReadouts();
+    } else if (a === 'feedback') {
+      engine.setMacro('feedback', v);
+      midi.sendCC('macro.feedback', v);
+      $('feedback-slider').value = String(pct(v));
+      $('fb-val').textContent = String(pct(v));
+    } else if (a === 'reverb') {
+      engine.setMacro('reverbSend', v);
+      midi.sendCC('macro.reverbSend', v);
+      $('reverb-slider').value = String(pct(v));
+      $('rev-val').textContent = String(pct(v));
+    }
+    midi.sendCC('fader', v);
+    $('fader-val').textContent = String(pct(v));
+    schedulePersist();
+    updateDisplay();
+  }
+
+  function getKnobX() {
+    if (ui.mode === 'sound') return currentPad().amp;
+    if (ui.mode === 'tempo') return (engine.bpm - 68) / (84 - 68);
+    return engine.state.macros.feedback;
+  }
+
+  function setKnobX(v) {
+    if (ui.mode === 'sound') {
+      engine.setPadAmp(ui.group, ui.selectedPad, v);
+      refreshPads();
+    } else if (ui.mode === 'tempo') {
+      engine.setBpm(Math.round(68 + v * (84 - 68)));
+      midi.sendCC('bpm', v);
+    } else {
+      engine.setMacro('feedback', v);
+      midi.sendCC('macro.feedback', v);
+      $('feedback-slider').value = String(pct(v));
+      $('fb-val').textContent = String(pct(v));
+    }
+    midi.sendCC('knobX', v);
+    updateKnobReadouts();
+    updateDisplay();
+    schedulePersist();
+  }
+
+  function getKnobY() {
+    if (ui.mode === 'sound') return currentPad().pitch;
+    if (ui.mode === 'tempo') return engine.swing;
+    return engine.state.macros.filterFreq;
+  }
+
+  function setKnobY(v) {
+    if (ui.mode === 'sound') {
+      engine.setPadPitch(ui.group, ui.selectedPad, v);
+      refreshPads();
+    } else if (ui.mode === 'tempo') {
+      engine.setSwing(v);
+      midi.sendCC('swing', v);
+    } else {
+      engine.setMacro('filterFreq', v);
+      midi.sendCC('macro.filterFreq', v);
+    }
+    midi.sendCC('knobY', v);
+    updateKnobReadouts();
+    updateDisplay();
+    schedulePersist();
+  }
+
+  function updateKnobReadouts() {
+    const xLabel = $('knob-x-label');
+    const yLabel = $('knob-y-label');
+    if (ui.mode === 'sound') {
+      xLabel.textContent = 'X · AMP';
+      yLabel.textContent = 'Y · PITCH';
+      $('knob-x-val').textContent = pct(getKnobX()) + '%';
+      $('knob-y-val').textContent = pct(getKnobY()) + '%';
+    } else if (ui.mode === 'tempo') {
+      xLabel.textContent = 'X · BPM';
+      yLabel.textContent = 'Y · SWING';
+      $('knob-x-val').textContent = String(engine.bpm);
+      $('knob-y-val').textContent = pct(engine.swing) + '%';
+    } else {
+      xLabel.textContent = 'X · FEEDBACK';
+      yLabel.textContent = 'Y · FILTER';
+      $('knob-x-val').textContent = pct(engine.state.macros.feedback) + '%';
+      const hz = Math.round(300 * Math.pow(8000 / 300, engine.state.macros.filterFreq));
+      $('knob-y-val').textContent = hz + 'Hz';
+    }
+    const kx = $('knob-x');
+    const ky = $('knob-y');
+    if (kx._paint) kx._paint(getKnobX());
+    if (ky._paint) ky._paint(getKnobY());
+  }
+
+  function updateDisplay() {
+    $('disp-bpm').textContent = String(engine.bpm);
+    $('disp-scene').textContent = 'SC' + (engine.state.scene + 1);
+    $('disp-pattern').textContent = 'P' + (currentGroup().pattern + 1);
+    $('icon-play').textContent = engine.playing ? '▶' : '■';
+    $('icon-play').classList.toggle('on', engine.playing);
+    $('icon-group').textContent = ui.group;
+    $('icon-mode').textContent = ui.mode.toUpperCase();
+    $('icon-swing').textContent = 'SW' + pct(engine.swing);
+    $('icon-fx').textContent = faderAssign().label.slice(0, 6);
+    let detail = 'GROUP ' + ui.group;
+    if (ui.mode === 'sound') {
+      detail += ' · PAD ' + (ui.selectedPad + 1) + ' · ' + currentPad().label;
+    } else if (ui.mode === 'tempo') {
+      detail += ' · ' + engine.bpm + ' BPM · SWING ' + pct(engine.swing);
+    } else {
+      detail += ' · ' + faderAssign().label;
+    }
+    $('disp-detail').textContent = detail;
+    $('fader-label').textContent = faderAssign().label;
+
+    const hints = {
+      main: 'MAIN · pads play · scenes/patterns · SHIFT+group mutes · ASSIGN cycles fader',
+      sound: 'SOUND · select pad · X amp / Y pitch · −/+ browse sounds · drop WAV on pad',
+      tempo: 'TEMPO · X BPM (68–84) · Y swing · −/+ nudge BPM · DIV sets step grid'
+    };
+    $('hint').textContent = hints[ui.mode];
+  }
+
+  function paintFader() {
+    const el = $('assign-fader');
+    const v = getFaderValue();
+    if (el._paint) el._paint(v);
+    $('fader-val').textContent = String(pct(v));
+  }
+
+  function paintAll() {
+    refreshGroups();
+    refreshScenesPatterns();
+    refreshModes();
+    refreshPads();
+    paintFader();
+    updateKnobReadouts();
+    updateDisplay();
+    $('limiter-btn').classList.toggle('active', engine.masterLimiterOn);
+    $('kill-btn').classList.toggle('active', engine.state.macros.killAllSends > 0.5);
+    $('punch-btn').classList.toggle('active', engine.state.macros.punch > 0.5);
+    $('feedback-slider').value = String(pct(engine.state.macros.feedback));
+    $('fb-val').textContent = String(pct(engine.state.macros.feedback));
+    $('reverb-slider').value = String(pct(engine.state.macros.reverbSend));
+    $('rev-val').textContent = String(pct(engine.state.macros.reverbSend));
+    $('dub-slider').value = String(pct(engine.state.macros.selfFeedback));
+    $('dub-val').textContent = String(pct(engine.state.macros.selfFeedback));
+    const btn = $('transport-btn');
+    btn.textContent = engine.playing ? 'STOP' : 'PLAY';
+    btn.classList.toggle('playing', engine.playing);
   }
 
   async function ensureAudio() {
     await engine.init();
     await engine.resume();
-    state.ready = true;
+    ui.ready = true;
   }
 
-  async function startTransport() {
-    await ensureAudio();
-    const playing = engine.toggle();
-    const btn = $('transport-btn');
-    btn.textContent = playing ? 'STOP' : 'START';
-    btn.classList.toggle('playing', playing);
-    if (playing) toast('Riddim rolling');
-  }
-
-  // —— Presets / session persistence via preload IPC ——
+  // —— Persist ——
   function collectSession() {
     return {
-      version: 1,
-      bpm: engine.bpm,
-      master: Number($('master-vol').value) / 100,
-      limiter: engine.masterLimiterOn,
-      tracks: JSON.parse(JSON.stringify(engine.trackState)),
-      macros: { ...engine.macros },
-      scene: engine.scene,
-      presets: state.presets,
-      activePreset: state.activePreset,
-      sampleLabels: state.sampleLabels,
+      ...engine.exportState(),
+      presets: ui.presets,
+      activePreset: ui.activePreset,
+      ui: {
+        mode: ui.mode,
+        group: ui.group,
+        selectedPad: ui.selectedPad,
+        faderAssign: ui.faderAssign
+      },
       midiEnabled: midi.enabled
     };
   }
@@ -425,80 +440,57 @@
 
   function applySession(data) {
     if (!data) return;
-    if (data.presets) state.presets = data.presets;
-    if (data.activePreset) state.activePreset = data.activePreset;
-    if (data.sampleLabels) state.sampleLabels = data.sampleLabels;
+    if (data.presets) ui.presets = data.presets;
+    if (data.activePreset) ui.activePreset = data.activePreset;
     engine.importState(data);
-    if (typeof data.master === 'number') {
-      engine.setMaster(data.master);
-      $('master-vol').value = Math.round(data.master * 100);
-      $('master-vol-val').textContent = String(Math.round(data.master * 100));
-    }
-    if (data.scene) {
-      engine.scene = null;
-      engine.setScene(data.scene);
+    if (data.ui) {
+      if (data.ui.mode) ui.mode = data.ui.mode;
+      if (data.ui.group) ui.group = data.ui.group;
+      if (typeof data.ui.selectedPad === 'number') ui.selectedPad = data.ui.selectedPad;
+      if (typeof data.ui.faderAssign === 'number') ui.faderAssign = data.ui.faderAssign;
     }
     refreshPresetSelect();
-    paintAllFromEngine();
+    paintAll();
   }
 
   function refreshPresetSelect() {
     const sel = $('preset-select');
-    const names = Object.keys(state.presets);
-    if (!names.includes('Default')) {
-      state.presets.Default = {
-        bpm: 74,
-        master: 0.8,
-        limiter: true,
-        tracks: JSON.parse(JSON.stringify(DUB_DEFAULTS.tracks)),
-        macros: { ...DUB_DEFAULTS.macros }
-      };
+    if (!ui.presets.Default) {
+      ui.presets.Default = engine.exportState();
     }
     sel.innerHTML = '';
-    for (const name of Object.keys(state.presets).sort()) {
+    for (const name of Object.keys(ui.presets).sort()) {
       const opt = document.createElement('option');
       opt.value = name;
       opt.textContent = name;
-      if (name === state.activePreset) opt.selected = true;
+      if (name === ui.activePreset) opt.selected = true;
       sel.appendChild(opt);
     }
   }
 
   function savePreset() {
-    const name = prompt('Preset name', state.activePreset || 'Live');
+    const name = prompt('Preset name', ui.activePreset || 'Live');
     if (!name) return;
-    state.presets[name] = {
-      bpm: engine.bpm,
-      master: Number($('master-vol').value) / 100,
-      limiter: engine.masterLimiterOn,
-      tracks: JSON.parse(JSON.stringify(engine.trackState)),
-      macros: { ...engine.macros }
-    };
-    state.activePreset = name;
+    ui.presets[name] = engine.exportState();
+    ui.activePreset = name;
     refreshPresetSelect();
     persistNow();
-    toast('Saved preset: ' + name);
+    toast('Saved: ' + name);
   }
 
   function loadPreset(name) {
-    const p = state.presets[name];
+    const p = ui.presets[name];
     if (!p) return;
-    state.activePreset = name;
+    ui.activePreset = name;
     engine.importState(p);
-    if (typeof p.master === 'number') {
-      engine.setMaster(p.master);
-      $('master-vol').value = Math.round(p.master * 100);
-      $('master-vol-val').textContent = String(Math.round(p.master * 100));
-    }
-    paintAllFromEngine();
+    paintAll();
     persistNow();
     toast('Loaded: ' + name);
   }
 
-  // —— Drag & drop samples ——
+  // —— Drag drop ——
   function setupDragDrop() {
     const overlay = $('drop-overlay');
-
     window.addEventListener('dragenter', (e) => {
       e.preventDefault();
       overlay.hidden = false;
@@ -515,108 +507,262 @@
       overlay.hidden = true;
     });
 
-    document.querySelectorAll('.channel').forEach((ch) => {
-      ch.addEventListener('dragover', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        ch.classList.add('drag-over');
-        overlay.hidden = true;
-      });
-      ch.addEventListener('dragleave', () => ch.classList.remove('drag-over'));
-      ch.addEventListener('drop', async (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        ch.classList.remove('drag-over');
-        overlay.hidden = true;
-        const file = e.dataTransfer.files && e.dataTransfer.files[0];
-        if (!file) return;
-        const ok = /\.(wav|mp3|ogg|flac)$/i.test(file.name) || /audio\//.test(file.type);
-        if (!ok) {
-          toast('Drop WAV or MP3');
-          return;
-        }
-        await ensureAudio();
-        const track = ch.dataset.track;
-        const buf = await file.arrayBuffer();
-        await engine.loadSample(track, buf);
-        state.sampleLabels[track] = file.name;
-        ch.querySelector(`[data-sample="${track}"]`).textContent = file.name;
-        schedulePersist();
-        toast(track.toUpperCase() + ' ← ' + file.name);
-      });
+    $('pads').addEventListener('dragover', (e) => {
+      const pad = e.target.closest('.pad');
+      if (!pad) return;
+      e.preventDefault();
+      e.stopPropagation();
+      pad.classList.add('drag-over');
+      overlay.hidden = true;
+    });
+    $('pads').addEventListener('dragleave', (e) => {
+      const pad = e.target.closest('.pad');
+      if (pad) pad.classList.remove('drag-over');
+    });
+    $('pads').addEventListener('drop', async (e) => {
+      const padEl = e.target.closest('.pad');
+      if (!padEl) return;
+      e.preventDefault();
+      e.stopPropagation();
+      padEl.classList.remove('drag-over');
+      overlay.hidden = true;
+      const file = e.dataTransfer.files && e.dataTransfer.files[0];
+      if (!file) return;
+      const ok = /\.(wav|mp3|ogg|flac)$/i.test(file.name) || /audio\//.test(file.type);
+      if (!ok) {
+        toast('Drop WAV or MP3');
+        return;
+      }
+      await ensureAudio();
+      ui.mode = 'sound';
+      ui.selectedPad = Number(padEl.dataset.pad);
+      const buf = await file.arrayBuffer();
+      await engine.loadSample(ui.group, ui.selectedPad, buf, file.name);
+      refreshModes();
+      refreshPads();
+      updateDisplay();
+      schedulePersist();
+      toast('Pad ' + (ui.selectedPad + 1) + ' ← ' + file.name);
     });
   }
 
-  // —— Keyboard performance ——
+  // —— Keyboard / numpad ——
   function setupKeyboard() {
-    const muteMap = { Digit1: 'drums', Digit2: 'bass', Digit3: 'skank', Digit4: 'keys' };
+    const numMap = {
+      Numpad7: 0, Numpad8: 1, Numpad9: 2,
+      Numpad4: 3, Numpad5: 4, Numpad6: 5,
+      Numpad1: 6, Numpad2: 7, Numpad3: 8,
+      Numpad0: 9, NumpadDecimal: 10, NumpadEnter: 11,
+      Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3,
+      Digit5: 4, Digit6: 5, Digit7: 6, Digit8: 7,
+      Digit9: 8, Digit0: 9, Minus: 10, Equal: 11
+    };
 
-    window.addEventListener('keydown', (e) => {
+    window.addEventListener('keydown', async (e) => {
       if (e.repeat) return;
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
 
-      if (muteMap[e.code]) {
-        const id = muteMap[e.code];
-        const next = !engine.trackState[id].mute;
-        engine.setMute(id, next);
-        document.querySelector(`[data-mute="${id}"]`).classList.toggle('active', next);
-        schedulePersist();
-        return;
-      }
-
-      if (e.code === 'KeyQ' || e.code === 'KeyW') {
-        const delta = e.code === 'KeyQ' ? 0.08 : -0.08;
-        const v = clamp01(engine.trackState.skank.sendA + delta);
-        engine.setSend('skank', 'A', v);
-        refreshSendUI('skank');
-        midi.sendCC('skank.sendA', v);
-        schedulePersist();
-        return;
-      }
-
-      if (e.code === 'KeyA' || e.code === 'KeyS') {
-        const delta = e.code === 'KeyS' ? 0.05 : -0.05;
-        const v = clamp01(engine.macros.filterFreq + delta);
-        engine.setMacro('filterFreq', v);
-        paintMacro('filterFreq');
-        midi.sendCC('macro.filterFreq', v);
-        schedulePersist();
-        return;
-      }
-
       if (e.code === 'Space') {
         e.preventDefault();
-        const on = !(engine.macros.killAllSends > 0.5);
+        const on = !(engine.state.macros.killAllSends > 0.5);
         engine.killAllSends(on);
-        paintMacro('killAllSends');
-        refreshAllSends();
+        paintAll();
         midi.sendCC('macro.killAllSends', on ? 1 : 0);
         toast(on ? 'Kill All Sends' : 'Sends armed');
         schedulePersist();
+        return;
+      }
+
+      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+        ui.shift = true;
+        refreshModes();
+        return;
+      }
+
+      if (e.code === 'KeyA' || e.code === 'KeyB' || e.code === 'KeyC' || e.code === 'KeyD') {
+        const g = e.code.replace('Key', '');
+        if (ui.shift) {
+          engine.toggleGroupMute(g);
+          refreshGroups();
+          schedulePersist();
+        } else {
+          ui.group = g;
+          refreshGroups();
+          refreshPads();
+          refreshScenesPatterns();
+          paintFader();
+          updateDisplay();
+        }
+        return;
+      }
+
+      if (numMap[e.code] != null) {
+        await ensureAudio();
+        const i = numMap[e.code];
+        ui.selectedPad = i;
+        refreshPads();
+        engine.triggerPad(ui.group, i, null, true);
+        const padEl = document.querySelector(`.pad[data-pad="${i}"]`);
+        if (padEl) {
+          padEl.classList.add('hit');
+          setTimeout(() => padEl.classList.remove('hit'), 120);
+        }
+        updateDisplay();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+        ui.shift = false;
+        refreshModes();
       }
     });
   }
 
   function setupUI() {
-    buildChannels();
-    buildMacros();
+    buildPads();
+    buildSteps();
     setupDragDrop();
     setupKeyboard();
 
-    $('bpm').addEventListener('input', (e) => {
-      const bpm = Number(e.target.value);
-      engine.setBpm(bpm);
-      $('bpm-val').textContent = String(bpm);
-      midi.sendCC('bpm', (bpm - 68) / (84 - 68));
+    engine.onStep = (step) => {
+      document.querySelectorAll('.step-led').forEach((led, i) => {
+        const steps = engine.division === 8 ? 8 : 16;
+        const active = step >= 0 && (i === (step % steps) || (engine.division === 8 && i === step * 2));
+        led.classList.toggle('on', !!active);
+      });
+    };
+
+    bindVerticalFader($('assign-fader'), getFaderValue, setFaderValue);
+    bindMacroKnob($('knob-x'), getKnobX, setKnobX);
+    bindMacroKnob($('knob-y'), getKnobY, setKnobY);
+
+    document.querySelectorAll('.group-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const g = btn.dataset.group;
+        if (ui.shift) {
+          engine.toggleGroupMute(g);
+          toast('Group ' + g + (engine.state.groups[g].muted ? ' muted' : ' on'));
+        } else {
+          ui.group = g;
+        }
+        refreshGroups();
+        refreshPads();
+        refreshScenesPatterns();
+        paintFader();
+        updateKnobReadouts();
+        updateDisplay();
+        schedulePersist();
+      });
+    });
+
+    document.querySelectorAll('.mode-btn[data-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        ui.mode = btn.dataset.mode;
+        refreshModes();
+        updateKnobReadouts();
+        updateDisplay();
+      });
+    });
+
+    $('shift-btn').addEventListener('click', () => {
+      ui.shift = !ui.shift;
+      refreshModes();
+    });
+
+    $('minus-btn').addEventListener('click', async () => {
+      await ensureAudio();
+      if (ui.mode === 'sound') {
+        engine.browsePadSound(ui.group, ui.selectedPad, -1);
+        refreshPads();
+        updateDisplay();
+        toast(currentPad().label);
+      } else if (ui.mode === 'tempo') {
+        engine.setBpm(engine.bpm - 1);
+        updateKnobReadouts();
+        updateDisplay();
+      } else {
+        const p = (currentGroup().pattern + 3) % 4;
+        engine.setGroupPattern(ui.group, p);
+        refreshScenesPatterns();
+        updateDisplay();
+      }
       schedulePersist();
     });
 
-    $('master-vol').addEventListener('input', (e) => {
-      const v = Number(e.target.value) / 100;
-      engine.setMaster(v);
-      $('master-vol-val').textContent = e.target.value;
-      midi.sendCC('master', v);
+    $('plus-btn').addEventListener('click', async () => {
+      await ensureAudio();
+      if (ui.mode === 'sound') {
+        engine.browsePadSound(ui.group, ui.selectedPad, 1);
+        refreshPads();
+        updateDisplay();
+        toast(currentPad().label);
+      } else if (ui.mode === 'tempo') {
+        engine.setBpm(engine.bpm + 1);
+        updateKnobReadouts();
+        updateDisplay();
+      } else {
+        const p = (currentGroup().pattern + 1) % 4;
+        engine.setGroupPattern(ui.group, p);
+        refreshScenesPatterns();
+        updateDisplay();
+      }
       schedulePersist();
+    });
+
+    document.querySelectorAll('[data-scene]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        await ensureAudio();
+        const idx = Number(btn.dataset.scene);
+        if (ui.shift) {
+          engine.captureScene(idx);
+          toast('Scene ' + (idx + 1) + ' captured');
+        } else {
+          if (!engine.playing) {
+            engine.start();
+            $('transport-btn').textContent = 'STOP';
+            $('transport-btn').classList.add('playing');
+          }
+          engine.setScene(idx);
+        }
+        paintAll();
+        schedulePersist();
+      });
+    });
+
+    document.querySelectorAll('[data-pattern]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        engine.setGroupPattern(ui.group, Number(btn.dataset.pattern));
+        refreshScenesPatterns();
+        updateDisplay();
+        schedulePersist();
+      });
+    });
+
+    document.querySelectorAll('[data-div]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        engine.setDivision(Number(btn.dataset.div));
+        refreshScenesPatterns();
+        updateDisplay();
+        schedulePersist();
+      });
+    });
+
+    $('fader-assign-btn').addEventListener('click', () => {
+      ui.faderAssign = (ui.faderAssign + 1) % FADER_ASSIGNS.length;
+      paintFader();
+      updateDisplay();
+      toast('Fader → ' + faderAssign().label);
+      schedulePersist();
+    });
+
+    $('transport-btn').addEventListener('click', async () => {
+      await ensureAudio();
+      const playing = engine.toggle();
+      $('transport-btn').textContent = playing ? 'STOP' : 'PLAY';
+      $('transport-btn').classList.toggle('playing', playing);
+      updateDisplay();
+      if (playing) toast('Riddim rolling');
     });
 
     $('limiter-btn').addEventListener('click', () => {
@@ -625,66 +771,69 @@
       schedulePersist();
     });
 
-    $('transport-btn').addEventListener('click', () => startTransport());
-
-    document.querySelectorAll('.scene-btn').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        await ensureAudio();
-        if (!engine.playing) {
-          engine.start();
-          $('transport-btn').textContent = 'STOP';
-          $('transport-btn').classList.add('playing');
-        }
-        engine.setScene(btn.dataset.scene);
-        updateSceneUI();
-        schedulePersist();
-      });
+    $('kill-btn').addEventListener('click', () => {
+      const on = !(engine.state.macros.killAllSends > 0.5);
+      engine.killAllSends(on);
+      $('kill-btn').classList.toggle('active', on);
+      midi.sendCC('macro.killAllSends', on ? 1 : 0);
+      toast(on ? 'Kill All Sends — tails ringing' : 'Sends armed');
+      schedulePersist();
     });
 
-    document.getElementById('channels').addEventListener('click', (e) => {
-      const mute = e.target.closest('[data-mute]');
-      if (mute) {
-        const id = mute.dataset.mute;
-        const next = !engine.trackState[id].mute;
-        engine.setMute(id, next);
-        mute.classList.toggle('active', next);
-        schedulePersist();
-        return;
-      }
-      const solo = e.target.closest('[data-solo]');
-      if (solo) {
-        const id = solo.dataset.solo;
-        const next = !engine.trackState[id].solo;
-        engine.setSolo(id, next);
-        solo.classList.toggle('active', next);
-        schedulePersist();
-      }
-    });
-
-    const sirenBtn = () => document.getElementById('siren-trig');
-    document.getElementById('channels').addEventListener('pointerdown', async (e) => {
-      if (!e.target.closest('#siren-trig')) return;
+    $('punch-btn').addEventListener('pointerdown', async () => {
       await ensureAudio();
-      engine.startSiren();
-      sirenBtn().classList.add('active');
+      engine.triggerPunch(true);
+      $('punch-btn').classList.add('active');
+      midi.sendCC('macro.punch', 1);
+      updateKnobReadouts();
     });
-    document.getElementById('channels').addEventListener('pointerup', (e) => {
-      if (!e.target.closest('#siren-trig') && e.target.id !== 'siren-trig') return;
+    const punchUp = () => {
+      engine.triggerPunch(false);
+      $('punch-btn').classList.remove('active');
+      midi.sendCC('macro.punch', 0);
+      updateKnobReadouts();
+      schedulePersist();
+    };
+    $('punch-btn').addEventListener('pointerup', punchUp);
+    $('punch-btn').addEventListener('pointerleave', punchUp);
+    $('punch-btn').addEventListener('pointercancel', punchUp);
+
+    $('siren-btn').addEventListener('pointerdown', async () => {
+      await ensureAudio();
+      engine.startSiren('D', engine.state.groups.D.pads[0]);
+      $('siren-btn').classList.add('active');
+    });
+    const sirenUp = () => {
       engine.stopSiren();
-      const b = sirenBtn();
-      if (b) b.classList.remove('active');
+      $('siren-btn').classList.remove('active');
+    };
+    $('siren-btn').addEventListener('pointerup', sirenUp);
+    $('siren-btn').addEventListener('pointerleave', sirenUp);
+    $('siren-btn').addEventListener('pointercancel', sirenUp);
+
+    $('feedback-slider').addEventListener('input', (e) => {
+      const v = Number(e.target.value) / 100;
+      engine.setMacro('feedback', v);
+      $('fb-val').textContent = e.target.value;
+      updateKnobReadouts();
+      schedulePersist();
     });
-    document.getElementById('channels').addEventListener('pointerleave', (e) => {
-      if (e.target && e.target.id === 'siren-trig') {
-        engine.stopSiren();
-        e.target.classList.remove('active');
-      }
+    $('reverb-slider').addEventListener('input', (e) => {
+      const v = Number(e.target.value) / 100;
+      engine.setMacro('reverbSend', v);
+      $('rev-val').textContent = e.target.value;
+      schedulePersist();
+    });
+    $('dub-slider').addEventListener('input', (e) => {
+      const v = Number(e.target.value) / 100;
+      engine.setMacro('selfFeedback', v);
+      $('dub-val').textContent = e.target.value;
+      midi.sendCC('macro.selfFeedback', v);
+      schedulePersist();
     });
 
     $('preset-save').addEventListener('click', savePreset);
-    $('preset-load').addEventListener('click', () => {
-      loadPreset($('preset-select').value);
-    });
+    $('preset-load').addEventListener('click', () => loadPreset($('preset-select').value));
     $('preset-select').addEventListener('change', (e) => loadPreset(e.target.value));
 
     $('midi-toggle').addEventListener('click', async () => {
@@ -698,7 +847,7 @@
           const name = await midi.enable();
           $('midi-toggle').classList.add('active');
           $('midi-map').hidden = false;
-          $('midi-map-text').textContent = midi.mapText();
+          $('midi-map').textContent = midi.mapText();
           toast('MIDI → ' + name);
         }
         schedulePersist();
@@ -720,40 +869,41 @@
       }
     });
 
-    // meter raf
     function tickMeter() {
       if (engine.nodes) {
-        const level = engine.getMeterLevel();
-        $('master-meter-fill').style.width = Math.min(100, level * 160) + '%';
+        $('master-meter-fill').style.width = Math.min(100, engine.getMeterLevel() * 160) + '%';
       }
       requestAnimationFrame(tickMeter);
     }
     requestAnimationFrame(tickMeter);
 
-    // First gesture starts audio (Windows touch / click)
-    const unlock = async () => {
+    window.addEventListener('pointerdown', async function unlock() {
       await ensureAudio();
       window.removeEventListener('pointerdown', unlock);
-    };
-    window.addEventListener('pointerdown', unlock, { once: true });
+    }, { once: true });
   }
 
   async function boot() {
     setupUI();
     refreshPresetSelect();
-    $('midi-map-text').textContent = midi.mapText();
+    $('midi-map').textContent = midi.mapText();
+    paintAll();
 
     if (window.dubAPI) {
       const saved = await window.dubAPI.loadSession();
-      if (saved) {
+      if (saved && (saved.version === 2 || saved.groups)) {
         applySession(saved);
         toast('Session restored');
+      } else if (saved) {
+        // old mixer session — keep BPM/master only
+        engine.importState(saved);
+        paintAll();
+        toast('Upgraded session');
       }
       const fs = await window.dubAPI.isFullscreen();
       $('fullscreen-btn').classList.toggle('active', fs);
     }
 
-    // Auto-init graph so START is instant; resume on gesture
     try {
       await engine.init();
     } catch (err) {

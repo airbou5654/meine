@@ -36,11 +36,11 @@ function createWindow() {
   const { width, height } = screen.getPrimaryDisplay().workAreaSize;
 
   mainWindow = new BrowserWindow({
-    width: Math.min(1600, width),
+    width: Math.min(1500, width),
     height: Math.min(1000, height),
     minWidth: 1100,
-    minHeight: 700,
-    backgroundColor: '#0a0c10',
+    minHeight: 760,
+    backgroundColor: '#101214',
     title: 'Dub Reggae Console',
     autoHideMenuBar: true,
     webPreferences: {

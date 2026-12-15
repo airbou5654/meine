@@ -1,7 +1,7 @@
 {
   "name": "dub-reggae-console",
-  "version": "1.0.0",
-  "description": "Live dub reggae performance console — offline Windows Electron app",
+  "version": "1.1.0",
+  "description": "EP-40 Riddim–inspired dub reggae performance console — offline Windows Electron app",
   "main": "main.js",
   "author": "Dub Console",
   "license": "MIT",

@@ -1,6 +1,8 @@
 # Dub Reggae Console
 
-Standalone **Windows Electron** desktop app for live dub reggae performance. Offline, touchscreen-first, no browser chrome.
+Standalone **Windows Electron** desktop app — an EP–40 Riddim–inspired compact performance sampler/composer for reggae, dub, and dancehall. Offline, touchscreen-first, no browser chrome.
+
+> Software homage to the Teenage Engineering EP–40 workflow (groups, pads, scenes/patterns, MAIN/SOUND/TEMPO). Not affiliated with Teenage Engineering; no trademarked logos or sample libraries.
 
 ## Requirements
 
@@ -19,7 +21,7 @@ npm install
 npm start
 ```
 
-Opens a native Electron window (not a browser). Click **START** or tap a scene to hear the synthesized one-drop riddim.
+Opens a native Electron window (not a browser). Tap **PLAY** or a **SCENE** to hear the sequenced riddim. Hit pads for one-shots.
 
 ## Build Windows .exe
 
@@ -31,8 +33,8 @@ Outputs to `dist/`:
 
 | Artifact | Description |
 |----------|-------------|
-| `Dub Reggae Console-1.0.0-x64.exe` | NSIS installer |
-| `Dub Reggae Console-1.0.0-portable.exe` | Portable single .exe |
+| `Dub Reggae Console-1.1.0-x64.exe` | NSIS installer |
+| `Dub Reggae Console-1.1.0-portable.exe` | Portable single .exe |
 
 Install or run the portable build on Windows — no internet and no browser required.
 
@@ -41,29 +43,46 @@ Install or run the portable build on Windows — no internet and no browser requ
 
 ## Performance quick guide
 
-1. **START** — synthesized riddim (kick on 3, snare on 2/4, hats, bass, skank, keys).
-2. **Scenes** — Intro / Riddim In / Verse / Dub Out / Siren Break / Bass Drop (tap again to clear).
-3. Raise **Skank → Send A Echo** — tape echo tails (BPM-synced dotted feel).
-4. Sweep **Filter Freq** while the tail rings.
-5. **Kill All Sends** (or **Space**) — stops new send energy; existing delay/reverb tails finish.
-6. Drag **WAV/MP3** from Explorer onto any channel strip to replace the synth for that track.
+### Layout
+- **Groups A–D** — each has level, mute, 4 patterns, and 12 pad sounds
+- **12 pads** — also playable from the number row / numpad
+- **Scenes 1–6** — recall pattern/mute/level snapshots per group
+- **MAIN / SOUND / TEMPO** (+ **SHIFT**)
+- **Assignable fader** (default: selected group level) + **Knob X / Y**
+- Live FX: tape echo, dark reverb, feedback dub, filter ride, **KILL SENDS**, **PUNCH FX**, **SIREN**
+
+### Modes
+| Mode | Knob X | Knob Y | − / + |
+|------|--------|--------|-------|
+| MAIN | Feedback | Filter | Prev/next pattern |
+| SOUND | Amp | Pitch | Browse built-in sounds |
+| TEMPO | BPM (68–84) | Swing | Nudge BPM |
+
+### Workflow tips
+1. **PLAY** — sequencer runs group patterns with swing.
+2. Tap **SCENE 1** for a one-drop riddim; **SHIFT+SCENE** captures the current state into that scene.
+3. **SHIFT+group** mutes/unmutes a group.
+4. **SOUND** → select a pad → X/Y for amp/pitch → −/+ to change synth sound.
+5. Drag **WAV/MP3** onto a pad to replace it with a sample (in-session).
+6. Raise **FB** / ride **Y filter** / hold **PUNCH FX** for dub wash; **KILL SENDS** (or **Space**) zeros sends while tails ring.
+7. **ASSIGN** cycles the fader between group level, master, echo send, filter, feedback, reverb.
 
 ### Keyboard
 
 | Key | Action |
 |-----|--------|
-| `1` `2` `3` `4` | Mute Drums / Bass / Skank / Keys |
-| `Q` / `W` | Skank Send A up / down |
-| `A` / `S` | Filter Freq down / up |
+| `1`–`0`, `-`, `=` or numpad | Trigger pads 1–12 |
+| `A` `B` `C` `D` | Select group |
+| `Shift`+`A`–`D` | Mute/unmute group |
 | `Space` | Kill All Sends |
 
 ### MIDI Out
 
-Toggle **MIDI** in the top bar. Faders, sends, and macros map to **CC on channel 1** (map listed in the dub bus when MIDI is on) for Ableton Live or other DAWs.
+Toggle **MIDI** in the status strip. Group levels, macros, BPM/swing, and fader/knobs map to **CC on channel 1** (see footer when MIDI is on).
 
 ## Settings storage
 
-Presets and last session are saved as JSON in the Electron **userData** folder via IPC (not `localStorage`), and restored on reopen.
+Session + presets save as JSON in the Electron **userData** folder via preload IPC (not `localStorage`), and restore on reopen.
 
 ## Project layout
 

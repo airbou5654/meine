@@ -8,75 +8,173 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div id="app">
-    <!-- TOP BAR -->
-    <header id="top-bar">
-      <div class="brand">
-        <span class="brand-mark">DUB</span>
-        <span class="brand-sub">REGGAE CONSOLE</span>
+  <div id="app" class="console">
+    <!-- STATUS / DISPLAY STRIP -->
+    <header id="status-strip" aria-label="Status display">
+      <div class="brand-block">
+        <span class="brand-name">DUB</span>
+        <span class="brand-model">CONSOLE · RIDDIM</span>
       </div>
 
-      <div class="top-control">
-        <label for="bpm">BPM</label>
-        <input id="bpm" type="range" min="68" max="84" value="74" step="1" />
-        <span id="bpm-val" class="value-readout">74</span>
-      </div>
-
-      <div class="top-control">
-        <label for="master-vol">MASTER</label>
-        <input id="master-vol" type="range" min="0" max="100" value="80" step="1" />
-        <span id="master-vol-val" class="value-readout">80</span>
-      </div>
-
-      <div class="top-control meter-wrap">
-        <label>LIMIT</label>
-        <div class="meter" id="master-meter" aria-hidden="true">
-          <div class="meter-fill" id="master-meter-fill"></div>
+      <div class="display-panel" id="display-panel" aria-live="polite">
+        <div class="display-row icons">
+          <span class="icon-chip" id="icon-play" title="Transport">■</span>
+          <span class="icon-chip" id="icon-group" title="Group">A</span>
+          <span class="icon-chip" id="icon-mode" title="Mode">MAIN</span>
+          <span class="icon-chip" id="icon-swing" title="Swing">SW</span>
+          <span class="icon-chip" id="icon-fx" title="FX assign">LVL</span>
         </div>
-        <button id="limiter-btn" class="toggle-btn active" type="button" title="Master limiter">LIM</button>
+        <div class="display-row readout">
+          <span id="disp-bpm">74</span><span class="unit">BPM</span>
+          <span class="sep">·</span>
+          <span id="disp-scene">SC1</span>
+          <span class="sep">·</span>
+          <span id="disp-pattern">P1</span>
+          <span class="sep">·</span>
+          <span id="disp-detail">GROUP A · LEVEL</span>
+        </div>
       </div>
 
-      <div class="top-actions">
-        <button id="preset-save" class="action-btn" type="button">SAVE</button>
-        <button id="preset-load" class="action-btn" type="button">LOAD</button>
+      <div class="status-meter">
+        <div class="meter" id="master-meter"><div class="meter-fill" id="master-meter-fill"></div></div>
+        <button id="limiter-btn" class="mini-btn active" type="button" title="Master limiter">LIM</button>
+      </div>
+
+      <div class="status-actions">
+        <button id="preset-save" class="mini-btn" type="button">SAVE</button>
+        <button id="preset-load" class="mini-btn" type="button">LOAD</button>
         <select id="preset-select" class="preset-select" aria-label="Preset"></select>
-        <button id="midi-toggle" class="toggle-btn" type="button" title="MIDI Out">MIDI</button>
-        <button id="fullscreen-btn" class="toggle-btn" type="button" title="Fullscreen">FULL</button>
-        <button id="transport-btn" class="action-btn primary" type="button">START</button>
+        <button id="midi-toggle" class="mini-btn" type="button" title="MIDI Out">MIDI</button>
+        <button id="fullscreen-btn" class="mini-btn" type="button" title="Fullscreen">FULL</button>
+        <button id="transport-btn" class="transport-btn" type="button">PLAY</button>
       </div>
     </header>
 
-    <!-- SCENE LAUNCHER -->
-    <section id="scenes" aria-label="Scene launcher">
-      <button class="scene-btn" data-scene="intro" type="button">INTRO</button>
-      <button class="scene-btn" data-scene="riddim" type="button">RIDDIM IN</button>
-      <button class="scene-btn" data-scene="verse" type="button">VERSE</button>
-      <button class="scene-btn" data-scene="dubout" type="button">DUB OUT</button>
-      <button class="scene-btn" data-scene="siren" type="button">SIREN BREAK</button>
-      <button class="scene-btn" data-scene="drop" type="button">BASS DROP</button>
-    </section>
+    <main id="console-body">
+      <!-- LEFT RAIL: groups + modes -->
+      <aside id="left-rail" aria-label="Groups and modes">
+        <div class="group-bank" role="group" aria-label="Groups A–D">
+          <button class="group-btn active" data-group="A" type="button">
+            <span class="g-letter">A</span>
+            <span class="g-mute" data-group-mute="A">MUTE</span>
+          </button>
+          <button class="group-btn" data-group="B" type="button">
+            <span class="g-letter">B</span>
+            <span class="g-mute" data-group-mute="B">MUTE</span>
+          </button>
+          <button class="group-btn" data-group="C" type="button">
+            <span class="g-letter">C</span>
+            <span class="g-mute" data-group-mute="C">MUTE</span>
+          </button>
+          <button class="group-btn" data-group="D" type="button">
+            <span class="g-letter">D</span>
+            <span class="g-mute" data-group-mute="D">MUTE</span>
+          </button>
+        </div>
 
-    <!-- CHANNEL STRIPS -->
-    <section id="channels" aria-label="Channel strips">
-      <!-- strips injected by app.js -->
-    </section>
+        <div class="mode-bank" role="group" aria-label="Modes">
+          <button class="mode-btn active" data-mode="main" type="button">MAIN</button>
+          <button class="mode-btn" data-mode="sound" type="button">SOUND</button>
+          <button class="mode-btn" data-mode="tempo" type="button">TEMPO</button>
+          <button class="mode-btn shift" id="shift-btn" type="button">SHIFT</button>
+        </div>
 
-    <!-- DUB BUS -->
-    <section id="dub-bus" aria-label="Dub bus macros">
-      <h2 class="section-label">DUB BUS</h2>
-      <div id="macros" class="macro-row">
-        <!-- macros injected by app.js -->
-      </div>
-      <div id="midi-map" class="midi-map" hidden>
-        <span class="midi-label">MIDI CC map (ch 1):</span>
-        <span id="midi-map-text"></span>
-      </div>
-    </section>
+        <div class="plusminus">
+          <button id="minus-btn" class="pm-btn" type="button">−</button>
+          <button id="plus-btn" class="pm-btn" type="button">+</button>
+        </div>
+      </aside>
+
+      <!-- CENTER: scenes, patterns, pads -->
+      <section id="performance" aria-label="Performance">
+        <div class="select-row">
+          <div class="select-block">
+            <span class="select-label">SCENE</span>
+            <div id="scenes" class="chip-row" role="group" aria-label="Scenes">
+              <button class="chip-btn active" data-scene="0" type="button">1</button>
+              <button class="chip-btn" data-scene="1" type="button">2</button>
+              <button class="chip-btn" data-scene="2" type="button">3</button>
+              <button class="chip-btn" data-scene="3" type="button">4</button>
+              <button class="chip-btn" data-scene="4" type="button">5</button>
+              <button class="chip-btn" data-scene="5" type="button">6</button>
+            </div>
+          </div>
+          <div class="select-block">
+            <span class="select-label">PATTERN</span>
+            <div id="patterns" class="chip-row" role="group" aria-label="Patterns">
+              <button class="chip-btn active" data-pattern="0" type="button">1</button>
+              <button class="chip-btn" data-pattern="1" type="button">2</button>
+              <button class="chip-btn" data-pattern="2" type="button">3</button>
+              <button class="chip-btn" data-pattern="3" type="button">4</button>
+            </div>
+          </div>
+          <div class="select-block timing-block">
+            <span class="select-label">DIV</span>
+            <div id="divisions" class="chip-row" role="group" aria-label="Timing division">
+              <button class="chip-btn" data-div="8" type="button">1/8</button>
+              <button class="chip-btn active" data-div="16" type="button">1/16</button>
+              <button class="chip-btn" data-div="32" type="button">1/32</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="step-row" class="step-row" aria-label="Step indicator">
+          <!-- 16 step LEDs -->
+        </div>
+
+        <div id="pads" class="pad-grid" aria-label="Pads 1–12">
+          <!-- injected -->
+        </div>
+      </section>
+
+      <!-- RIGHT RAIL: fader + knobs + live FX -->
+      <aside id="right-rail" aria-label="Fader knobs and FX">
+        <div class="fader-block">
+          <span class="rail-label" id="fader-label">GROUP LVL</span>
+          <div class="v-fader" id="assign-fader">
+            <div class="v-fader-fill"></div>
+            <div class="v-fader-thumb"></div>
+          </div>
+          <span class="fader-val" id="fader-val">80</span>
+          <button id="fader-assign-btn" class="mini-btn wide" type="button" title="Cycle fader assignment">ASSIGN</button>
+        </div>
+
+        <div class="knob-pair">
+          <div class="knob-wrap">
+            <span class="rail-label" id="knob-x-label">X · ECHO</span>
+            <div class="macro-knob" id="knob-x"><div class="pointer"></div></div>
+            <span class="knob-val" id="knob-x-val">35%</span>
+          </div>
+          <div class="knob-wrap">
+            <span class="rail-label" id="knob-y-label">Y · FILTER</span>
+            <div class="macro-knob" id="knob-y"><div class="pointer"></div></div>
+            <span class="knob-val" id="knob-y-val">2.5k</span>
+          </div>
+        </div>
+
+        <div class="live-fx">
+          <button id="siren-btn" class="fx-btn siren" type="button">SIREN</button>
+          <button id="kill-btn" class="fx-btn kill" type="button">KILL SENDS</button>
+          <button id="punch-btn" class="fx-btn punch" type="button">PUNCH FX</button>
+          <div class="fx-sliders">
+            <label class="tiny-label">FB <span id="fb-val">65</span></label>
+            <input id="feedback-slider" type="range" min="0" max="100" value="65" />
+            <label class="tiny-label">REV <span id="rev-val">35</span></label>
+            <input id="reverb-slider" type="range" min="0" max="100" value="35" />
+            <label class="tiny-label">DUB <span id="dub-val">0</span></label>
+            <input id="dub-slider" type="range" min="0" max="100" value="0" />
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <footer id="footer-bar">
+      <span id="hint">MAIN · tap pads · hold SHIFT+group to mute · drag WAV onto a pad in SOUND</span>
+      <span id="midi-map" class="midi-map" hidden></span>
+    </footer>
 
     <div id="toast" role="status" aria-live="polite"></div>
-    <div id="drop-overlay" hidden>
-      <p>Drop WAV / MP3 onto a track</p>
-    </div>
+    <div id="drop-overlay" hidden><p>Drop WAV / MP3 onto a pad</p></div>
   </div>
 
   <script src="audio-engine.js"></script>
